@@ -1,6 +1,6 @@
 import { building } from '$app/environment';
 import { ensurePanelReachable } from '$lib/server/policy-groups.js';
-import { SWEEP_EVERY_MS, sweepOrphans } from '$lib/server/accounts.js';
+import { SWEEP_EVERY_MS, sweepOrphans, sweepStaleDevices } from '$lib/server/accounts.js';
 
 // On start, make sure devices can reach the panel's peer-facing API over the
 // tailnet (see ensurePanelReachable). The engine may still be booting, so
@@ -25,10 +25,13 @@ async function panelRule(attempt = 1): Promise<void> {
 // timer would keep the build process alive.
 if (!building) void panelRule();
 
-// Free the names of invite-made accounts left without devices (see
-// $lib/server/accounts.ts). Hourly; the first run waits for the engine.
+// Free the names of devices unused for 90 days and of invite-made accounts
+// left without devices (see $lib/server/accounts.ts). Hourly; the first run
+// waits for the engine.
 async function sweep(): Promise<void> {
 	try {
+		const gone = await sweepStaleDevices();
+		if (gone) console.log(`[bigscale] devices: removed ${gone} device(s) unused for 90 days`);
 		const n = await sweepOrphans();
 		if (n) console.log(`[bigscale] accounts: removed ${n} account(s) with no devices`);
 	} catch (e) {

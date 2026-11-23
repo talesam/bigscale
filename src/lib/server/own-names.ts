@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, resolve } from 'node:path';
 import { json } from '@sveltejs/kit';
 import { renameAccountRecord } from './account-store.js';
-import { allNodes } from './accounts.js';
+import type { Device } from '$lib/types.js';
+import { allNodes, deleteNode } from './accounts.js';
 import { renameAvatar } from './avatars.js';
 import { bs, restartEngine } from './bigscale-server.js';
 import { ADMIN_DATA_DIR } from './config.js';
@@ -93,10 +94,21 @@ async function accountState(name: string, caller: Caller): Promise<NameState> {
 	return held && held.userId !== caller.userId ? 'taken' : 'free';
 }
 
+/** Who holds device name `name`: none, the caller's device, or another. */
+async function deviceHolder(name: string): Promise<Device | undefined> {
+	return (await allNodes()).find((n) => (n.givenName || n.name) === name);
+}
+
+/** An offline device of the caller's own account gives its name back to them. */
+function reclaimable(holder: Device, caller: Caller): boolean {
+	return String(holder.user?.id) === caller.userId && !holder.online;
+}
+
 async function deviceState(name: string, caller: Caller): Promise<NameState> {
-	const holder = (await allNodes()).find((n) => (n.givenName || n.name) === name);
+	const holder = await deviceHolder(name);
 	if (!holder) return 'free';
-	return String(holder.id) === caller.nodeId ? 'yours' : 'taken';
+	if (String(holder.id) === caller.nodeId) return 'yours';
+	return reclaimable(holder, caller) ? 'free' : 'taken';
 }
 
 /** Whether `name` could be the caller's account (`account`) or device name. */
@@ -142,13 +154,18 @@ export function renameAccount(caller: Caller, raw: unknown): Promise<string> {
 	});
 }
 
-/** The caller's device takes the name `raw` on the network. Returns it. */
+/**
+ * The caller's device takes the name `raw` on the network; an offline device
+ * of theirs holding it is removed first. Returns the name.
+ */
 export async function renameDevice(caller: Caller, raw: unknown): Promise<string> {
 	const to = nameFrom(raw);
 	if (!to) throw new NameFailure('invalid_name');
-	const state = await deviceState(to, caller);
-	if (state === 'yours') throw new NameFailure('same_name');
-	if (state !== 'free') throw new NameFailure('name_taken');
+	const holder = await deviceHolder(to);
+	if (holder && String(holder.id) === caller.nodeId) throw new NameFailure('same_name');
+	if (holder && !reclaimable(holder, caller)) throw new NameFailure('name_taken');
+	// The engine keeps device names unique: our old device goes first.
+	if (holder) await deleteNode(holder.id);
 	const res = await bs('POST', `node/${caller.nodeId}/rename/${to}`);
 	if (!res.ok) throw new Error(`rename node ${caller.nodeId} (HTTP ${res.status}): ${await res.text()}`);
 	return to;

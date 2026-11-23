@@ -1,4 +1,7 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Device } from '$lib/types.js';
+import { ADMIN_DATA_DIR } from './config.js';
 import { bs, bsJson } from './bigscale-server.js';
 import { forgetAccount, getAccount, listAccounts } from './account-store.js';
 import { deleteDeviceMeta } from './device-meta.js';
@@ -21,6 +24,9 @@ export const SYSTEM_USERS = new Set(['_panel', 'tagged-devices']);
 // one-time key (valid 24 h) — never sweep it before that key is spent.
 const NEW_ACCOUNT_GRACE_MS = 25 * 60 * 60 * 1000;
 export const SWEEP_EVERY_MS = 60 * 60 * 1000;
+// A person's device unused this long gives its name back.
+const STALE_DEVICE_MS = 90 * 24 * 60 * 60 * 1000;
+const STALE_SINCE_PATH = resolve(ADMIN_DATA_DIR, 'stale-devices-since');
 
 export async function allNodes(): Promise<Device[]> {
 	return (await bsJson<{ nodes?: Device[] }>('GET', 'node')).nodes ?? [];
@@ -28,6 +34,17 @@ export async function allNodes(): Promise<Device[]> {
 
 export async function nodesOf(user: string): Promise<Device[]> {
 	return (await allNodes()).filter((n) => n.user?.name === user);
+}
+
+/**
+ * A device of `user` is joining as `hostname`: an offline one of theirs by
+ * that name (the same phone or computer, reinstalled) makes way for it. One
+ * that is online stays, and the newcomer gets another name from the engine.
+ */
+export async function replaceOfflineNamesake(user: string, hostname: string): Promise<void> {
+	for (const n of await nodesOf(user)) {
+		if ((n.givenName === hostname || n.name === hostname) && !n.online) await deleteNode(n.id);
+	}
 }
 
 export async function deleteNode(id: string): Promise<void> {
@@ -81,6 +98,48 @@ export async function onNodeGone(user: string | null | undefined): Promise<void>
 	const acc = getAccount(user);
 	if (acc?.keepUntil && Date.parse(acc.keepUntil) > Date.now()) return;
 	await purgeIfEmpty(user).catch((e) => console.error('[bigscale] accounts:', (e as Error).message));
+}
+
+/**
+ * When the stale-device rule first ran here: a device offline since before
+ * then gets its 90 days from that moment, not from when it was last seen.
+ */
+function staleRuleSince(): number {
+	try {
+		const at = Date.parse(readFileSync(STALE_SINCE_PATH, 'utf-8'));
+		if (Number.isFinite(at)) return at;
+	} catch {
+		// First run: start the clock now.
+	}
+	const now = new Date();
+	writeFileSync(STALE_SINCE_PATH, now.toISOString(), { encoding: 'utf-8', mode: 0o600 });
+	return now.getTime();
+}
+
+/**
+ * Periodic cleanup: people's devices offline for 90 days are removed, which
+ * frees their names (servers tagged by the admin are never touched). An
+ * invite-made account left without devices then goes too (`onNodeGone`).
+ */
+export async function sweepStaleDevices(): Promise<number> {
+	const since = staleRuleSince();
+	const now = Date.now();
+	let removed = 0;
+	for (const n of await allNodes()) {
+		const user = n.user?.name;
+		if (n.online || !user || SYSTEM_USERS.has(user) || n.forcedTags?.length || n.validTags?.length) continue;
+		const lastUse = Math.max(Date.parse(n.lastSeen) || 0, since);
+		if (now - lastUse < STALE_DEVICE_MS) continue;
+		try {
+			await deleteNode(n.id);
+			console.log(`[bigscale] devices: removed ${n.givenName || n.name} of ${user} (offline for 90 days)`);
+			removed++;
+			await onNodeGone(user);
+		} catch (e) {
+			console.error('[bigscale] devices sweep:', (e as Error).message);
+		}
+	}
+	return removed;
 }
 
 /** Users with no device at all (candidates for the admin's cleanup). */

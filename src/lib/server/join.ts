@@ -4,7 +4,7 @@ import { lookup, recordUse, reserve, type Invite, type LookupFailure } from './i
 import { addMember, addPair, groupsOf, referencedUsers } from './policy-groups.js';
 import { getAccount, reclaimMatches, recordAccount, rotateReclaim } from './account-store.js';
 import { currentName } from './own-names.js';
-import { deleteNode, nodesOf } from './accounts.js';
+import { replaceOfflineNamesake } from './accounts.js';
 import { devicePub, pinForEnrollment } from './device-auth.js';
 
 // Redeeming an invite: the only unauthenticated write the panel offers. The
@@ -218,11 +218,7 @@ export async function rejoin(
 			noteFailure(client, Date.now());
 			return { status: 410, error: 'revoked' };
 		}
-		if (hostname) {
-			for (const n of await nodesOf(user)) {
-				if (n.givenName === hostname || n.name === hostname) await deleteNode(n.id);
-			}
-		}
+		if (hostname) await replaceOfflineNamesake(user, hostname);
 		const minted = await mintKey(id);
 		pinForEnrollment(minted.id, devicePub(deviceKey));
 		const reclaim = rotateReclaim(user, id);

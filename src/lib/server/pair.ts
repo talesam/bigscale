@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { BIGSCALE_PUBLIC_URL } from './config.js';
 import { mintKey, userIdOf } from './enroll.js';
-import { deleteNode, nodesOf } from './accounts.js';
+import { replaceOfflineNamesake } from './accounts.js';
 import { devicePub, pinForEnrollment } from './device-auth.js';
 
 // Pairing a phone (or another computer) with your own account: BigLace on a
@@ -85,20 +85,16 @@ export async function redeemPairing(
 }
 
 /**
- * A pre-auth key of `user` for a new device (pinned to its device key). A
- * device of that account with the same name is replaced: the same phone or
- * computer, joining again.
+ * A pre-auth key of `user` for a new device (pinned to its device key). An
+ * offline device of that account with the same name is replaced: the same
+ * phone or computer, joining again.
  */
 async function keyFor(user: string, rawHost: unknown, deviceKey: unknown): Promise<PairFailure | PairSuccess> {
 	const hostname = typeof rawHost === 'string' && HOST_RE.test(rawHost) ? rawHost : null;
 	try {
 		const id = await userIdOf(user);
 		if (id === null) return { status: 410, error: 'expired' };
-		if (hostname) {
-			for (const n of await nodesOf(user)) {
-				if (n.givenName === hostname || n.name === hostname) await deleteNode(n.id);
-			}
-		}
+		if (hostname) await replaceOfflineNamesake(user, hostname);
 		const minted = await mintKey(id);
 		pinForEnrollment(minted.id, devicePub(deviceKey));
 		return { authkey: minted.key, server_url: BIGSCALE_PUBLIC_URL, user };
