@@ -84,3 +84,8 @@ export async function getNodeByTailnetIp(ip: string, opts: { fresh?: boolean } =
 	cache.set(ip, { device, expiresAt: now + CACHE_TTL_MS });
 	return device;
 }
+
+/** Forget every cached lookup (the engine was restarted with renamed accounts). */
+export function forgetCachedNodes(): void {
+	cache.clear();
+}

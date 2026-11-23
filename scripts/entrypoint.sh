@@ -8,6 +8,8 @@
 #    (POST /api/devices/me/os-user).
 # 5. Starts the panel (`node build/index.js`) in the foreground.
 # SIGTERM/SIGINT are forwarded to both processes for a clean shutdown.
+# SIGUSR1 restarts the coordinator alone: it reads accounts into memory at
+# start and keeps them there, so the panel asks for this after renaming one.
 
 set -e
 
@@ -24,6 +26,14 @@ shutdown() {
   exit 0
 }
 trap shutdown TERM INT
+
+restart_server() {
+  echo "[bigscale] restarting the VPN coordinator..."
+  kill -TERM "$SERVER_PID" 2>/dev/null || true
+  wait "$SERVER_PID" 2>/dev/null || true
+  /usr/local/bin/bigscale serve &
+  SERVER_PID=$!
+}
 
 # ─── First boot: configuration and admin password ───────────────────────────
 # A fresh install needs no files: the coordinator config is generated from
@@ -220,6 +230,9 @@ else
 fi
 
 echo "[bigscale] starting admin panel..."
+# Where the panel sends SIGUSR1 (see restart_server).
+echo "$$" > /var/run/bigscale/entrypoint.pid
+trap restart_server USR1
 cd /app
 node build/index.js &
 PANEL_PID=$!

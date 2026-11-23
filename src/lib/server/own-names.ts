@@ -4,7 +4,7 @@ import { json } from '@sveltejs/kit';
 import { renameAccountRecord } from './account-store.js';
 import { allNodes } from './accounts.js';
 import { renameAvatar } from './avatars.js';
-import { bs } from './bigscale-server.js';
+import { bs, restartEngine } from './bigscale-server.js';
 import { ADMIN_DATA_DIR } from './config.js';
 import { userExists, userNameFrom } from './enroll.js';
 import { renameUserInRequests } from './group-requests.js';
@@ -13,6 +13,7 @@ import type { Caller } from './member.js';
 import { renameOwner } from './member-groups.js';
 import { referencedUsers, renameUserInPolicy, withPolicyLock } from './policy-groups.js';
 import { dropSessionsOf } from './session.js';
+import { forgetCachedNodes } from './tailnet-auth.js';
 
 // People choosing their own names from BigLace: their account (how everyone
 // sees them in chats) and their device's name on the network. A name is
@@ -134,6 +135,9 @@ export function renameAccount(caller: Caller, raw: unknown): Promise<string> {
 		dropSessionsOf(from);
 		persist([...load(), { from, to, userId: caller.userId, at: new Date().toISOString() }].slice(-KEEP));
 		console.log(`[bigscale] accounts: ${from} renamed to ${to}`);
+		// Its devices show the new name only once the engine reads accounts again.
+		await restartEngine();
+		forgetCachedNodes();
 		return to;
 	});
 }
