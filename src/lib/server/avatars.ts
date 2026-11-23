@@ -97,6 +97,12 @@ export function forgetAvatar(user: string): void {
 	removeAvatar(user);
 }
 
+/** Account `from` is called `to` now: its photo goes along. */
+export function renameAvatar(from: string, to: string): void {
+	const [src, dst] = [file(from), file(to)];
+	if (src && dst && existsSync(src)) renameSync(src, dst);
+}
+
 /** Accounts with a photo (for cleanup tooling). */
 export function withAvatar(): string[] {
 	try {

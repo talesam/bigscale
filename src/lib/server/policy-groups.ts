@@ -207,6 +207,20 @@ export function removeUserFromPolicy(user: string): Promise<void> {
 	});
 }
 
+/**
+ * Account `from` is called `to` now: every mention of it (`"from@"`,
+ * `"from@:22"`, in groups, rules, tag owners, ssh) names `to`, the rest of
+ * the text, comments included, left as the admin wrote it. Run under
+ * `withPolicyLock`.
+ */
+export async function renameUserInPolicy(from: string, to: string): Promise<void> {
+	const { text } = await readPolicyRaw();
+	const renamed = text.replaceAll(`"${from}@"`, `"${to}@"`).replaceAll(`"${from}@:`, `"${to}@:`);
+	if (renamed === text) return;
+	const res = await bs('PUT', 'policy', { policy: renamed });
+	if (!res.ok) throw new Error(`write policy (HTTP ${res.status}): ${await res.text()}`);
+}
+
 /** True when no policy is stored: every device reaches every other one. */
 export async function policyIsOpen(): Promise<boolean> {
 	return !(await readPolicyRaw()).text.trim();

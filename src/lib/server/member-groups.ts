@@ -270,6 +270,18 @@ export function onOwnerGone(user: string): Promise<void> {
 	});
 }
 
+/** Account `from` is called `to` now: the groups it owns stay its own. */
+export function renameOwner(from: string, to: string): void {
+	const store = load();
+	let changed = false;
+	for (const m of Object.values(store)) {
+		if (m.owner !== from) continue;
+		m.owner = to;
+		changed = true;
+	}
+	if (changed) persist(store);
+}
+
 const STATUS: Record<string, number> = {
 	open_network: 403,
 	invalid_name: 400,

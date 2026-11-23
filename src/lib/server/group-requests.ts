@@ -220,6 +220,23 @@ export function requestStatus(e: unknown): { code: string; status: number } {
 }
 
 /** Group `from` is called `to` now: requests into it keep working. */
+/** Account `from` is called `to` now: the requests it sent and received follow. */
+export function renameUserInRequests(from: string, to: string): void {
+	const list = load();
+	let changed = false;
+	for (const r of list) {
+		if (r.from === from) {
+			r.from = to;
+			changed = true;
+		}
+		if (r.to === from) {
+			r.to = to;
+			changed = true;
+		}
+	}
+	if (changed) persist(list);
+}
+
 export function renameGroupInRequests(from: string, to: string): void {
 	const list = load();
 	if (!list.some((r) => r.group === from)) return;

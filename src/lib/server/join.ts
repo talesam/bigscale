@@ -3,6 +3,7 @@ import { createUser, deleteUser, displayNameFrom, mintKey, nameConflict, userIdO
 import { lookup, recordUse, reserve, type Invite, type LookupFailure } from './invite-store.js';
 import { addMember, addPair, groupsOf, referencedUsers } from './policy-groups.js';
 import { getAccount, reclaimMatches, recordAccount, rotateReclaim } from './account-store.js';
+import { currentName } from './own-names.js';
 import { deleteNode, nodesOf } from './accounts.js';
 import { devicePub, pinForEnrollment } from './device-auth.js';
 
@@ -200,7 +201,8 @@ export async function rejoin(
 	}
 	const hostname = typeof rawHost === 'string' && HOST_RE.test(rawHost) ? rawHost : null;
 	if (throttled(client, Date.now())) return { status: 429, error: 'too_many_attempts' };
-	const user = rawUser.trim().toLowerCase();
+	// A device that kept the account's old name comes back under the new one.
+	const user = currentName(rawUser.trim().toLowerCase());
 	if (rejoining.has(user)) return { status: 429, error: 'too_many_attempts' };
 	const acc = getAccount(user);
 	if (!acc || !reclaimMatches(user, secret)) {

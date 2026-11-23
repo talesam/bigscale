@@ -251,6 +251,28 @@ export function recordUse(id: string, user: string): void {
 }
 
 
+/** Account `from` is called `to` now: its invites, and the record of whom they brought in, follow. */
+export function renameUserInInvites(from: string, to: string): void {
+	const list = load();
+	let changed = false;
+	for (const inv of list) {
+		if (inv.inviter?.user === from) {
+			inv.inviter.user = to;
+			changed = true;
+		}
+		if (inv.createdBy === from) {
+			inv.createdBy = to;
+			changed = true;
+		}
+		for (const use of inv.uses) {
+			if (use.user !== from) continue;
+			use.user = to;
+			changed = true;
+		}
+	}
+	if (changed) persist(list);
+}
+
 /** Group `from` is called `to` now: invites into it keep working. */
 export function renameGroupInInvites(from: string, to: string): void {
 	const list = load();
