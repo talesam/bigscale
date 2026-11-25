@@ -9,9 +9,11 @@ import { readPolicy, withPolicyLock, writePolicy } from './policy-groups.js';
 
 // Support access: a member invites someone to help them once. The helper's
 // inviting device reaches the guest's devices for a while; the guest reaches
-// none of the helper's, and BigLace hides that one device from the guest.
-// One ACL rule per grant, from the device's addresses to the guest's account,
-// removed when the time is up or either side ends it.
+// none of the helper's, and BigLace hides that one device from the guest. Two
+// ACL rules per grant: the device's addresses to the guest's account, and the
+// guest back to that device's BigLace agent alone (so the guest can answer in
+// chat; screen and files still ask the helper). Both go when the time is up or
+// either side ends it.
 
 const STORE_PATH = resolve(ADMIN_DATA_DIR, 'support.json');
 
@@ -58,12 +60,26 @@ function persist(list: SupportGrant[]): void {
 	cache = list;
 }
 
-function ruleOf(g: SupportGrant): AclRule {
-	return { action: 'accept', src: [...g.helperIps].sort(), dst: [`${g.guest}@:*`] };
+/** BigLace's agent port on every device (see device-auth.ts AGENT_PORT). */
+const AGENT_PORT = 41980;
+
+/** The helper's device reaching the guest, and the guest answering that device's agent. */
+function rulesOf(g: SupportGrant): AclRule[] {
+	const reach: AclRule = { action: 'accept', src: [...g.helperIps].sort(), dst: [`${g.guest}@:*`] };
+	// IPv4 only: an IPv6 destination needs brackets the policy parser may not take.
+	const v4 = g.helperIps.filter((ip) => !ip.includes(':')).sort();
+	if (!v4.length) return [reach];
+	return [reach, { action: 'accept', src: [`${g.guest}@`], dst: v4.map((ip) => `${ip}:${AGENT_PORT}`) }];
+}
+
+function sameList(a: string[], b: string[]): boolean {
+	const x = [...a].sort();
+	const y = [...b].sort();
+	return x.length === y.length && x.every((v, i) => v === y[i]);
 }
 
 function sameRule(r: AclRule, want: AclRule): boolean {
-	return r.action === 'accept' && !r._extra && r.dst.length === 1 && r.dst[0] === want.dst[0] && r.src.length === want.src.length && [...r.src].sort().every((s, i) => s === want.src[i]);
+	return r.action === 'accept' && !r._extra && sameList(r.src, want.src) && sameList(r.dst, want.dst);
 }
 
 /** Addresses of the device `nodeId`, for the rule's source. */
@@ -85,7 +101,7 @@ export async function grantSupport(helper: string, helperDevice: string, nodeId:
 		const now = Date.now();
 		const endsAt = new Date(now + hours * HOUR_MS).toISOString();
 		const list = load();
-		const open = list.find((g) => !g.endedAt && g.helper === helper && g.guest === guest && sameRule(ruleOf(g), ruleOf({ ...g, helperIps })));
+		const open = list.find((g) => !g.endedAt && g.helper === helper && g.guest === guest && sameRule(rulesOf(g)[0], rulesOf({ ...g, helperIps })[0]));
 		if (open) {
 			const before = open.endsAt;
 			if (endsAt > open.endsAt) open.endsAt = endsAt;
@@ -111,8 +127,9 @@ export async function grantSupport(helper: string, helperDevice: string, nodeId:
 		};
 		const { policy, empty } = await readPolicy();
 		// An open network already lets everyone reach everyone: no rule to write.
-		if (!empty && !policy.acls.some((r) => sameRule(r, ruleOf(grant)))) {
-			policy.acls.push(ruleOf(grant));
+		const missing = empty ? [] : rulesOf(grant).filter((want) => !policy.acls.some((r) => sameRule(r, want)));
+		if (missing.length) {
+			policy.acls.push(...missing);
 			await writePolicy(policy);
 		}
 		persist([...list, grant]);
@@ -126,14 +143,16 @@ export async function grantSupport(helper: string, helperDevice: string, nodeId:
 	});
 }
 
-/** Remove the rule of `grant` (under the policy lock) and mark it ended. */
+/** Remove the rules of `grant` (under the policy lock) and mark it ended. */
 async function close(grant: SupportGrant): Promise<void> {
 	const { policy, empty } = await readPolicy();
-	const rule = ruleOf(grant);
 	// Another open grant with the same rule keeps it.
-	const shared = load().some((g) => g !== grant && !g.endedAt && sameRule(ruleOf(g), rule));
-	if (!empty && !shared) {
-		const kept = policy.acls.filter((r) => !sameRule(r, rule));
+	const others = load()
+		.filter((g) => g !== grant && !g.endedAt)
+		.flatMap(rulesOf);
+	const gone = rulesOf(grant).filter((rule) => !others.some((o) => sameRule(o, rule)));
+	if (!empty && gone.length) {
+		const kept = policy.acls.filter((r) => !gone.some((rule) => sameRule(r, rule)));
 		if (kept.length !== policy.acls.length) {
 			policy.acls = kept;
 			await writePolicy(policy);
