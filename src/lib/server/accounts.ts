@@ -9,6 +9,7 @@ import { forgetDeviceKey } from './device-auth.js';
 import { userIdOf } from './enroll.js';
 import { revokeInvitesBy } from './invite-store.js';
 import { removeUserFromPolicy } from './policy-groups.js';
+import { endSupportOf } from './support-store.js';
 import { onOwnerGone } from './member-groups.js';
 import { forgetUser as forgetRequests } from './group-requests.js';
 import { forgetAvatar } from './avatars.js';
@@ -67,6 +68,9 @@ export async function afterUserDeleted(user: string): Promise<void> {
 	dropSessionsOf(user);
 	await removeUserFromPolicy(user).catch((e) =>
 		console.error('[bigscale] policy: could not forget', user, (e as Error).message)
+	);
+	await endSupportOf(user).catch((e) =>
+		console.error('[bigscale] support: could not end the access of', user, (e as Error).message)
 	);
 	await onOwnerGone(user).catch((e) =>
 		console.error('[bigscale] groups: could not hand over the groups of', user, (e as Error).message)

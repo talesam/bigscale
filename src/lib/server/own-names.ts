@@ -10,6 +10,7 @@ import { ADMIN_DATA_DIR } from './config.js';
 import { userExists, userNameFrom } from './enroll.js';
 import { renameUserInRequests } from './group-requests.js';
 import { renameUserInInvites } from './invite-store.js';
+import { renameUserInSupport } from './support-store.js';
 import type { Caller } from './member.js';
 import { renameOwner } from './member-groups.js';
 import { referencedUsers, renameUserInPolicy, withPolicyLock } from './policy-groups.js';
@@ -141,6 +142,7 @@ export function renameAccount(caller: Caller, raw: unknown): Promise<string> {
 		}
 		renameOwner(from, to);
 		renameUserInInvites(from, to);
+		renameUserInSupport(from, to);
 		renameUserInRequests(from, to);
 		renameAvatar(from, to);
 		renameAccountRecord(from, to);

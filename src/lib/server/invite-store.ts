@@ -32,6 +32,8 @@ export interface Inviter {
 	 * different person and must not inherit the old invites. */
 	userId: string;
 	device: string;
+	/** The inviting device: a support invite lets this one device in (see support-store). */
+	nodeId?: string;
 }
 
 export interface Invite {
@@ -57,6 +59,9 @@ export interface Invite {
 	/** Waiting for an administrator (network set to approve member invites):
 	 * the link doesn't work until then. */
 	pendingApproval?: boolean;
+	/** Support access instead of reaching each other: the inviter's device
+	 * reaches the newcomer's devices for `hours`, never the other way. */
+	support?: { hours: number };
 }
 
 /** What the admin UI gets — never the hash. */
@@ -140,6 +145,7 @@ export interface NewInvite {
 	createdBy?: string;
 	/** Usable only once an administrator approves it. */
 	needsApproval?: boolean;
+	support?: { hours: number };
 }
 
 /** Create an invite. Returns the public view plus the secret token (shown once). */
@@ -160,6 +166,7 @@ export function createInvite(opts: NewInvite): { invite: InviteView; token: stri
 	if (opts.inviter) inv.inviter = opts.inviter;
 	if (opts.createdBy) inv.createdBy = opts.createdBy;
 	if (opts.needsApproval) inv.pendingApproval = true;
+	if (opts.support) inv.support = opts.support;
 	const list = load();
 	list.push(inv);
 	persist(list);

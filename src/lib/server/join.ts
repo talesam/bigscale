@@ -6,6 +6,7 @@ import { getAccount, reclaimMatches, recordAccount, rotateReclaim } from './acco
 import { currentName } from './own-names.js';
 import { replaceOfflineNamesake } from './accounts.js';
 import { devicePub, pinForEnrollment } from './device-auth.js';
+import { grantSupport } from './support-store.js';
 
 // Redeeming an invite: the only unauthenticated write the panel offers. The
 // invite token *is* the credential, so everything here is about not letting
@@ -64,6 +65,8 @@ export interface JoinSuccess {
 	group: string | null;
 	/** Member who invited (the newcomer can reach their devices), if any. */
 	invited_by: string | null;
+	/** A support invite: until when the inviter's device reaches the newcomer's (never the other way). */
+	support_until: string | null;
 	/** Secret for signing in again as this user later (see account-store). */
 	reclaim: string;
 }
@@ -79,7 +82,7 @@ function failed(client: string, reason: LookupFailure): JoinFailure {
 export function checkInvite(
 	client: string,
 	token: unknown
-): JoinFailure | { group: string | null; expiresAt: string | null; invitedBy: string | null } {
+): JoinFailure | { group: string | null; expiresAt: string | null; invitedBy: string | null; supportHours: number | null } {
 	if (typeof token !== 'string' || !TOKEN_RE.test(token)) return { status: 400, error: 'invalid_request' };
 	if (throttled(client, Date.now())) return { status: 429, error: 'too_many_attempts' };
 	const found = lookup(token);
@@ -87,7 +90,8 @@ export function checkInvite(
 	return {
 		group: found.invite.group,
 		expiresAt: found.invite.expiresAt,
-		invitedBy: found.invite.inviter?.user ?? null
+		invitedBy: found.invite.inviter?.user ?? null,
+		supportHours: found.invite.support?.hours ?? null
 	};
 }
 
@@ -112,6 +116,7 @@ export async function redeemInvite(
 	let userId: string | null = null;
 	let undoGroup: (() => Promise<void>) | null = null;
 	let undoPair: (() => Promise<void>) | null = null;
+	let supportUntil: string | null = null;
 	try {
 		// A name the policy already mentions would inherit that access.
 		// A member's invite lives only as long as that member: if the admin
@@ -132,7 +137,11 @@ export async function redeemInvite(
 
 		userId = await createUser(user, displayNameFrom(rawName));
 		if (group) undoGroup = await addMember(group, user, invite.mutual);
-		if (inviter) undoPair = await addPair(inviter.user, user);
+		if (inviter) {
+			const linked = await link(invite, inviter, user);
+			undoPair = linked.undo;
+			supportUntil = linked.supportUntil;
+		}
 		const minted = await mintKey(userId);
 		// The device that registers with this key must sign with this
 		// BigLace key (see device-auth.ts).
@@ -148,6 +157,7 @@ export async function redeemInvite(
 			user,
 			group,
 			invited_by: inviter?.user ?? null,
+			support_until: supportUntil,
 			reclaim
 		};
 	} catch (e) {
@@ -163,6 +173,21 @@ export async function redeemInvite(
 		}
 		release();
 	}
+}
+
+/**
+ * What a member's invite grants between the inviter and `user`: reaching each
+ * other, or for a support invite the inviting device reaching `user` alone.
+ */
+async function link(
+	invite: Invite,
+	inviter: NonNullable<Invite['inviter']>,
+	user: string
+): Promise<{ undo: () => Promise<void>; supportUntil: string | null }> {
+	if (!invite.support) return { undo: await addPair(inviter.user, user), supportUntil: null };
+	if (!inviter.nodeId) throw new Error('support invite without its device');
+	const { grant, undo } = await grantSupport(inviter.user, inviter.device, inviter.nodeId, user, invite.support.hours);
+	return { undo, supportUntil: grant.endsAt };
 }
 
 const SECRET_RE = /^[A-Za-z0-9_-]{40,64}$/;
@@ -260,7 +285,10 @@ export async function redeemForMember(
 	user: string,
 	token: unknown,
 	preview: boolean
-): Promise<{ status: number; error: GroupLinkError } | { group: string | null; invited_by: string | null }> {
+): Promise<
+	| { status: number; error: GroupLinkError }
+	| { group: string | null; invited_by: string | null; support_hours: number | null; support_until: string | null }
+> {
 	if (typeof token !== 'string' || !TOKEN_RE.test(token)) return { status: 400, error: 'invalid_request' };
 	const client = `member:${user}`;
 	if (throttled(client, Date.now())) return { status: 429, error: 'too_many_attempts' };
@@ -281,10 +309,15 @@ export async function redeemForMember(
 		const mine = await groupsOf(user);
 		if (group && mine.includes(group)) return { status: 409, error: 'already_member' };
 		if (!group && !inviter) return { status: 409, error: 'nothing_to_join' };
-		const result = { group, invited_by: inviter?.user ?? null };
+		const result = {
+			group,
+			invited_by: inviter?.user ?? null,
+			support_hours: invite.support?.hours ?? null,
+			support_until: null as string | null
+		};
 		if (preview) return result;
 		if (group) await addMember(group, user, invite.mutual);
-		if (inviter) await addPair(inviter.user, user);
+		if (inviter) result.support_until = (await link(invite, inviter, user)).supportUntil;
 		recordUse(invite.id, user);
 		return result;
 	} catch (e) {

@@ -1,6 +1,7 @@
 import { building } from '$app/environment';
 import { ensurePanelReachable } from '$lib/server/policy-groups.js';
 import { SWEEP_EVERY_MS, sweepOrphans, sweepStaleDevices } from '$lib/server/accounts.js';
+import { startSupportTimer } from '$lib/server/support-store.js';
 
 // On start, make sure devices can reach the panel's peer-facing API over the
 // tailnet (see ensurePanelReachable). The engine may still be booting, so
@@ -24,6 +25,14 @@ async function panelRule(attempt = 1): Promise<void> {
 // Not while `vite build` analyses the app: no engine there, and the retry
 // timer would keep the build process alive.
 if (!building) void panelRule();
+
+// Support access ends on time even across restarts; the engine may still be
+// booting, so the first try waits like the sweep below.
+if (!building) {
+	setTimeout(() => {
+		startSupportTimer().catch((e) => console.error('[bigscale] support:', (e as Error).message));
+	}, 30_000);
+}
 
 // Free the names of devices unused for 90 days and of invite-made accounts
 // left without devices (see $lib/server/accounts.ts). Hourly; the first run
