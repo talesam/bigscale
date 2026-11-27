@@ -307,7 +307,7 @@ The engine API key **never** reaches the browser. All panel calls go through the
 
 The `Dockerfile` is a three-stage build:
 
-1. **`server-bin`** — `golang:1.25-alpine` clones the upstream Headscale repo at the pinned tag (`HEADSCALE_VERSION`, default `v0.28.0`) and compiles it from source into `/bigscale`. Reproducible build, no upstream image dependency.
+1. **`server-bin`** — `golang:1.27-alpine` clones the upstream Headscale repo at the pinned tag (`HEADSCALE_VERSION`, default `v0.29.8`) and compiles it from source into `/bigscale`. Reproducible build, no upstream image dependency.
 2. **`panel-build`** — `node:20-alpine` builds the SvelteKit admin panel.
 3. **final** — `node:20-alpine` with the compiled engine, the panel, and the entrypoint that orchestrates both processes.
 

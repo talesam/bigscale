@@ -13,13 +13,13 @@
 # ─── Stage 1: build the server binary from Headscale source ──────────────────
 # Runs on the build machine's own architecture and cross-compiles (pure Go,
 # CGO off): building arm64 on an amd64 machine needs no emulation here.
-FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS server-bin
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS server-bin
 ARG TARGETOS=linux
 ARG TARGETARCH
 
 # Pin the upstream Headscale revision we build from. Bump deliberately —
 # upstream may introduce breaking config/API changes between minor versions.
-ARG HEADSCALE_VERSION=v0.28.0
+ARG HEADSCALE_VERSION=v0.29.8
 
 RUN apk add --no-cache git ca-certificates
 WORKDIR /build
@@ -54,7 +54,7 @@ FROM node:20-alpine
 ARG VERSION=dev
 ARG BUILD_DATE
 ARG VCS_REF
-ARG HEADSCALE_VERSION=v0.28.0
+ARG HEADSCALE_VERSION=v0.29.8
 
 LABEL org.opencontainers.image.title="BigScale" \
       org.opencontainers.image.description="BigScale mesh VPN coordinator (server + admin panel) in a single image" \
