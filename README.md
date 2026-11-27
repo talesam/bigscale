@@ -365,14 +365,16 @@ export BIGSCALE_API_KEY=<copied-key>
 
 ## Monitoring
 
-`ops/bigscale-watch.py` runs every minute on a separate server (the hub) and reports to
-Telegram: an address, server or container that goes down or comes back, signs of abuse
-(repeated failed panel sign-ins, relay connections refused to devices outside the
-network, invites near the daily cap), and how many devices go through each relay, daily
-and on `/status`. The hub checks the public addresses itself and reads each watched
-server's state over SSH with a key that runs only `bigscale-watch.py snapshot`. Install
-steps are in `ops/bigscale-watch.service`, settings in `ops/env.example`. The unit's
-systemd exposure score may not rise above the ceiling pinned in `systemd-exposure.json`.
+`ops/bigscale-watch.py` watches a deployment from a separate server and talks about it on
+Telegram, in Portuguese. Every minute (`bigscale-watch.service`) it checks the public
+addresses itself and reads each watched server's state over SSH, with a key that runs only
+`bigscale-watch.py snapshot`; it reports an address, server or container that goes down or
+comes back, signs of abuse (repeated failed panel sign-ins, relay connections refused to
+devices outside the network, invites near the daily cap) and a summary every morning.
+`bigscale-bot.service` answers the owner's chat right away: commands, buttons and plain
+questions, from the state the watcher keeps. Messages use Bot API rich messages. Install
+steps are in both unit files, settings in `ops/env.example`. Each unit's systemd exposure
+score may not rise above the ceiling pinned in `systemd-exposure.json`.
 
 ## Tech stack
 
