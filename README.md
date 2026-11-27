@@ -363,6 +363,16 @@ docker exec bigscale cat /data/api-key
 export BIGSCALE_API_KEY=<copied-key>
 ```
 
+## Monitoring
+
+`ops/bigscale-watch.py` runs every minute from a systemd user timer on each server
+(`core` beside the coordinator, `edge` beside an extra relay) and reports to Telegram:
+a service that goes down or comes back, signs of abuse (repeated failed panel sign-ins,
+relay connections refused to devices outside the network, invites near the daily cap),
+and how many devices go through each relay, daily and on `/status`. Install steps are in
+`ops/bigscale-watch@.service`; settings in `ops/env.example`. The unit's systemd exposure
+score may not rise above the ceiling pinned in `systemd-exposure.json`.
+
 ## Tech stack
 
 - **Frontend** — [SvelteKit](https://kit.svelte.dev/), [TypeScript](https://www.typescriptlang.org/), [TailwindCSS](https://tailwindcss.com/), [DaisyUI](https://daisyui.com/), [Vite](https://vitejs.dev/)
