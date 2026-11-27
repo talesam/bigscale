@@ -131,7 +131,7 @@ export async function sweepStaleDevices(): Promise<number> {
 	let removed = 0;
 	for (const n of await allNodes()) {
 		const user = n.user?.name;
-		if (n.online || !user || SYSTEM_USERS.has(user) || n.forcedTags?.length || n.validTags?.length) continue;
+		if (n.online || !user || SYSTEM_USERS.has(user) || n.tags?.length) continue;
 		const lastUse = Math.max(Date.parse(n.lastSeen) || 0, since);
 		if (now - lastUse < STALE_DEVICE_MS) continue;
 		try {
