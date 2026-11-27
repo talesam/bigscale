@@ -350,15 +350,17 @@ def devices_view(cfg: dict[str, str], state: dict) -> str:
         )
     names = region_names(cfg.get("REGIONS", ""))
     rows = sorted(found["per_region"].items(), key=lambda kv: -kv[1])
-    top = max((count for _, count in rows), default=1) or 1
+    online = found["online"] or 1
     lines = [
         f"### 📱 Aparelhos · {found['online']} online de {found['total']}",
-        "| Servidor | Online | |",
-        "|:--|--:|:--|",
+        "| Servidor | Aparelhos | Parte da rede |",
+        "|:--|:--:|:--|",
     ]
     for region, count in rows:
-        bar = "▰" * round(8 * count / top) + "▱" * (8 - round(8 * count / top))
-        lines.append(f"| {names.get(region, 'sem relay')} | **{count}** | `{bar}` |")
+        share = count / online
+        bar = "▰" * round(10 * share) + "▱" * (10 - round(10 * share))
+        name = names.get(region, "sem relay")
+        lines.append(f"| {name} | **{count}** | `{bar}` {share:.0%} |")
     return "\n".join(lines)
 
 
