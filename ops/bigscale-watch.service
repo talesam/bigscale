@@ -1,0 +1,17 @@
+# The hub's run of bigscale-watch.py. Install on the bot's server: this folder's
+# script, env and SSH key in ~/bigscale-bot, both units in ~/.config/systemd/user,
+# `loginctl enable-linger` once, then `systemctl --user enable --now bigscale-watch.timer`.
+[Unit]
+Description=Watch BigScale and report to Telegram
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I %h/bigscale-bot/bigscale-watch.py hub
+TimeoutStartSec=170
+# Settings that need no namespaces, so they hold in a user manager too.
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+MemoryDenyWriteExecute=yes

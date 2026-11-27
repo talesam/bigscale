@@ -1,5 +1,5 @@
 [Unit]
-Description=Watch BigScale (%i) every minute
+Description=Watch BigScale every minute
 
 [Timer]
 OnBootSec=2min
