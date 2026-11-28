@@ -40,6 +40,22 @@ People join with the desktop app **[BigLace](https://github.com/big-comm/biglace
 - **Remote desktop** — see and control another computer of the network (X11 and Wayland, hardware-accelerated), always with the owner's permission.
 - **Device keys** — every BigLace install signs its requests with its own key, so nobody can act on behalf of another device, even from inside the network.
 
+## Your own server in one step
+
+On a fresh Ubuntu 22.04+ or Debian 12+ server with a public IPv4 address, BigLace's
+**Create my network** does everything over SSH: Docker, the firewall (ufw), BigScale with
+automatic HTTPS at `<ip-with-dashes>.sslip.io` (no domain needed), weekly updates within the
+release series, daily backups, and this computer joined as the administrator. The same
+installer runs from a terminal; open TCP 80 and 443 and UDP 3478 in the provider's firewall
+first:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/talesam/bigscale/master/scripts/install.sh
+sudo bash install.sh --ip 203.0.113.5     # ← the server's public IP
+```
+
+It ends with a line carrying the panel address and the first admin password.
+
 ## Quick start (5 minutes)
 
 You need: a Linux server with Docker, a domain name pointing to it (e.g. `vpn.example.com`), and these ports open — **TCP 80 and 443**, **UDP 3478**.
