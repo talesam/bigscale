@@ -36,7 +36,7 @@ export const es: Record<string, string> = {
 	'login.password':         'Contraseña',
 	'login.submit':           'Entrar',
 	'login.submitting':       'Entrando...',
-	'login.envHint':          '¿Primera vez? Usa admin / bigscale — se te pedirá cambiar la contraseña.',
+	'login.envHint':          '¿Primera vez? Abre el panel desde BigLace (menú, “Abrir el panel de administración”) o usa la contraseña que BigScale mostró al instalarse. Se te pedirá cambiarla.',
 	'login.invalidCredentials': 'Credenciales inválidas',
 	'login.authError':        'Error al autenticar',
 	'login.showPassword':     'Mostrar contraseña',

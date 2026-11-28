@@ -36,7 +36,7 @@ export const ptBR: Record<string, string> = {
 	'login.password':         'Senha',
 	'login.submit':           'Entrar',
 	'login.submitting':       'Entrando...',
-	'login.envHint':          'Primeiro acesso? Use admin / bigscale — você será solicitado a trocar a senha.',
+	'login.envHint':          'Primeiro acesso? Abra o painel pelo BigLace (menu, “Abrir painel de administração”) ou use a senha que o BigScale mostrou na instalação. Você será solicitado a trocá-la.',
 	'login.invalidCredentials': 'Credenciais inválidas',
 	'login.authError':        'Erro ao autenticar',
 	'login.showPassword':     'Mostrar senha',
