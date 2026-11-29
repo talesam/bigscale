@@ -115,6 +115,15 @@ export function keepAccount(user: string, days: number): void {
 	persist(store);
 }
 
+/** Account `from` is called `to` now: its reclaim secret opens it under the new name. */
+export function renameAccountRecord(from: string, to: string): void {
+	const store = load();
+	if (!Object.hasOwn(store, from)) return;
+	store[to] = store[from];
+	delete store[from];
+	persist(store);
+}
+
 export function forgetAccount(user: string): void {
 	const store = load();
 	if (!(user in store)) return;

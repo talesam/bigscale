@@ -32,6 +32,8 @@ export interface Inviter {
 	 * different person and must not inherit the old invites. */
 	userId: string;
 	device: string;
+	/** The inviting device: a support invite lets this one device in (see support-store). */
+	nodeId?: string;
 }
 
 export interface Invite {
@@ -51,9 +53,15 @@ export interface Invite {
 	/** Who invited, when created by a member: the newcomer and the inviter
 	 * get a rule letting them reach each other. */
 	inviter?: Inviter;
+	/** Who made it, when that isn't an inviter: an administrator's invite to
+	 * a network of the newcomer's own (listed and cancellable by them). */
+	createdBy?: string;
 	/** Waiting for an administrator (network set to approve member invites):
 	 * the link doesn't work until then. */
 	pendingApproval?: boolean;
+	/** Support access instead of reaching each other: the inviter's device
+	 * reaches the newcomer's devices for `hours`, never the other way. */
+	support?: { hours: number };
 }
 
 /** What the admin UI gets — never the hash. */
@@ -134,8 +142,10 @@ export interface NewInvite {
 	/** null: no expiry. */
 	validDays: number | null;
 	inviter?: Inviter;
+	createdBy?: string;
 	/** Usable only once an administrator approves it. */
 	needsApproval?: boolean;
+	support?: { hours: number };
 }
 
 /** Create an invite. Returns the public view plus the secret token (shown once). */
@@ -154,7 +164,9 @@ export function createInvite(opts: NewInvite): { invite: InviteView; token: stri
 		uses: []
 	};
 	if (opts.inviter) inv.inviter = opts.inviter;
+	if (opts.createdBy) inv.createdBy = opts.createdBy;
 	if (opts.needsApproval) inv.pendingApproval = true;
+	if (opts.support) inv.support = opts.support;
 	const list = load();
 	list.push(inv);
 	persist(list);
@@ -163,12 +175,14 @@ export function createInvite(opts: NewInvite): { invite: InviteView; token: stri
 
 /** Invites a member created, newest first (for their BigLace). */
 export function listInvitesBy(user: string): InviteView[] {
-	return listInvites().filter((i) => i.inviter?.user === user);
+	return listInvites().filter((i) => i.inviter?.user === user || i.createdBy === user);
 }
 
 /** Revoke an invite; with `onlyBy`, only if that member created it. */
 export function revokeInvite(id: string, onlyBy?: string): boolean {
-	const inv = load().find((i) => i.id === id && (onlyBy === undefined || i.inviter?.user === onlyBy));
+	const inv = load().find(
+		(i) => i.id === id && (onlyBy === undefined || i.inviter?.user === onlyBy || i.createdBy === onlyBy)
+	);
 	if (!inv || inv.revokedAt) return false;
 	inv.revokedAt = new Date().toISOString();
 	persist(load());
@@ -243,3 +257,37 @@ export function recordUse(id: string, user: string): void {
 	persist(load());
 }
 
+
+/** Account `from` is called `to` now: its invites, and the record of whom they brought in, follow. */
+export function renameUserInInvites(from: string, to: string): void {
+	const list = load();
+	let changed = false;
+	for (const inv of list) {
+		if (inv.inviter?.user === from) {
+			inv.inviter.user = to;
+			changed = true;
+		}
+		if (inv.createdBy === from) {
+			inv.createdBy = to;
+			changed = true;
+		}
+		for (const use of inv.uses) {
+			if (use.user !== from) continue;
+			use.user = to;
+			changed = true;
+		}
+	}
+	if (changed) persist(list);
+}
+
+/** Group `from` is called `to` now: invites into it keep working. */
+export function renameGroupInInvites(from: string, to: string): void {
+	const list = load();
+	let changed = false;
+	for (const inv of list) {
+		if (inv.group !== from) continue;
+		inv.group = to;
+		changed = true;
+	}
+	if (changed) persist(list);
+}

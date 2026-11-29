@@ -14,4 +14,4 @@ node_modules
 /backups
 
 # Local AI agent state — never share
-/.claude
+/.claude__pycache__/

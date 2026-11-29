@@ -34,7 +34,7 @@ export async function requireMember(request: Request, getClientAddress: () => st
 }
 
 export function inviterOf(c: Caller): Inviter {
-	return { user: c.user, userId: c.userId, device: c.device };
+	return { user: c.user, userId: c.userId, device: c.device, nodeId: c.nodeId };
 }
 
 export { jsonBody };

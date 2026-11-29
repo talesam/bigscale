@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { BIGSCALE_SERVER_URL, BIGSCALE_API_KEY } from './config.js';
 
 export async function bs(
@@ -36,4 +37,29 @@ export async function bsJson<T = unknown>(
 ): Promise<T> {
 	const res = await bs(method, path, body, query);
 	return res.json() as Promise<T>;
+}
+
+const ENTRYPOINT_PID = '/var/run/bigscale/entrypoint.pid';
+const RESTART_WAIT_MS = 60_000;
+
+/**
+ * Restart the engine and wait until it answers again. It reads accounts into
+ * memory at start and keeps them there: a renamed account shows its old name
+ * on its devices until then. The container's entrypoint does the restart
+ * (SIGUSR1, see scripts/entrypoint.sh), so the panel and the tailnet stay up.
+ */
+export async function restartEngine(): Promise<void> {
+	const pid = Number.parseInt(readFileSync(ENTRYPOINT_PID, 'utf-8'), 10);
+	if (!Number.isInteger(pid) || pid < 2) throw new Error(`no entrypoint pid in ${ENTRYPOINT_PID}`);
+	process.kill(pid, 'SIGUSR1');
+	const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+	// The entrypoint handles the signal between its two-second checks.
+	await pause(3_000);
+	const deadline = Date.now() + RESTART_WAIT_MS;
+	while (Date.now() < deadline) {
+		const up = await bs('GET', 'user').then((r) => r.ok, () => false);
+		if (up) return;
+		await pause(1_000);
+	}
+	throw new Error('engine did not come back after the restart');
 }

@@ -2,29 +2,27 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { writable } from 'svelte/store';
 	import {
-		getDevices, getUsers, renameDevice, deleteDevice, moveDevice,
-		expireDevice, setDeviceTags,
-		getNodeRoutes, enableRoute, disableRoute
+		getDevices, renameDevice, deleteDevice,
+		expireDevice, setDeviceTags, approveRoutes
 	} from '$lib/api';
 	import { addToast } from '$lib/stores';
 	import { t } from '$lib/i18n';
-	import type { Device, Route, User } from '$lib/types';
+	import type { Device } from '$lib/types';
 
 	let devices: Device[] = [];
-	let users: User[] = [];
 	let loading = true;
 	let search = '';
 
 	// Modal state
 	let modalDevice: Device | null = null;
-	let modalAction: 'rename' | 'move' | 'delete' | 'tags' | 'routes' | 'expire' | null = null;
+	let modalAction: 'rename' | 'delete' | 'tags' | 'routes' | 'expire' | null = null;
 	let modalValue = '';
 	let modalLoading = false;
 	let modalError = '';
 	let modalShowTagOwnersLink = false;
 	let modalTags: string[] = [];
 	let modalTagInput = '';
-	let modalRoutes: Route[] = [];
+	let modalRoutesBusy = false;
 
 	// Ticking store so "5m ago" labels keep refreshing while the page stays
 	// open. Without this the timestamps freeze at first render and a user who
@@ -53,13 +51,13 @@
 		// Headscale uses the pseudo-user `tagged-devices` to own any node
 		// registered with `tag:`. That label means nothing to a human reader,
 		// so when we have actual tags we show the first one (e.g. `tag:ihx-client`).
-		if (device.user?.name === 'tagged-devices' && device.forcedTags?.length) {
-			return device.forcedTags[0];
+		if (device.user?.name === 'tagged-devices' && device.tags?.length) {
+			return device.tags[0];
 		}
 		return device.user?.name || $t('common.dash');
 	}
 	function isTagged(device: Device): boolean {
-		return device.user?.name === 'tagged-devices' && !!device.forcedTags?.length;
+		return device.user?.name === 'tagged-devices' && !!device.tags?.length;
 	}
 
 	onMount(() => {
@@ -74,7 +72,7 @@
 	async function load() {
 		loading = true;
 		try {
-			[devices, users] = await Promise.all([getDevices(), getUsers()]);
+			devices = await getDevices();
 		} catch (e: unknown) {
 			addToast(e instanceof Error ? e.message : $t('devices.toast.loadError'), 'error');
 		} finally {
@@ -86,20 +84,11 @@
 		modalDevice = device;
 		modalAction = action;
 		modalValue = action === 'rename' ? (device.givenName || device.name) : device.user?.id || '';
-		modalTags = (device.forcedTags ?? []).map((t) => t.replace(/^tag:/, ''));
+		modalTags = (device.tags ?? []).map((t) => t.replace(/^tag:/, ''));
 		modalTagInput = '';
-		modalRoutes = [];
 		modalLoading = false;
 		modalError = '';
 		modalShowTagOwnersLink = false;
-
-		if (action === 'routes') {
-			try {
-				modalRoutes = await getNodeRoutes(device.id);
-			} catch (e: unknown) {
-				addToast(e instanceof Error ? e.message : $t('common.error'), 'error');
-			}
-		}
 	}
 
 	function closeModal() {
@@ -108,7 +97,6 @@
 		modalValue = '';
 		modalTags = [];
 		modalTagInput = '';
-		modalRoutes = [];
 		modalError = '';
 		modalShowTagOwnersLink = false;
 	}
@@ -123,13 +111,18 @@
 		modalTags = modalTags.filter((x) => x !== t);
 	}
 
-	async function toggleRoute(route: Route) {
+	async function toggleRoute(prefix: string) {
+		if (!modalDevice) return;
+		const approved = modalDevice.approvedRoutes ?? [];
+		const next = approved.includes(prefix) ? approved.filter((r) => r !== prefix) : [...approved, prefix];
+		modalRoutesBusy = true;
 		try {
-			if (route.enabled) await disableRoute(route.id);
-			else await enableRoute(route.id);
-			if (modalDevice) modalRoutes = await getNodeRoutes(modalDevice.id);
+			modalDevice = await approveRoutes(modalDevice.id, next);
+			await load();
 		} catch (e: unknown) {
 			addToast(e instanceof Error ? e.message : $t('common.error'), 'error');
+		} finally {
+			modalRoutesBusy = false;
 		}
 	}
 
@@ -142,9 +135,6 @@
 			if (modalAction === 'rename') {
 				await renameDevice(modalDevice.id, modalValue.trim());
 				addToast($t('devices.toast.renamed'));
-			} else if (modalAction === 'move') {
-				await moveDevice(modalDevice.id, modalValue);
-				addToast($t('devices.toast.moved'));
 			} else if (modalAction === 'delete') {
 				await deleteDevice(modalDevice.id);
 				addToast($t('devices.toast.removed'));
@@ -319,11 +309,6 @@
 											<path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
 										</svg>
 									</button>
-									<button class="btn btn-ghost btn-xs" title={$t('devices.action.move')} on:click={() => openModal(device, 'move')}>
-										<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-											<path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-										</svg>
-									</button>
 									<button class="btn btn-ghost btn-xs" title={$t('devices.action.tags')} on:click={() => openModal(device, 'tags')}>
 										<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
 											<path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5a2 2 0 011.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z" />
@@ -382,7 +367,6 @@
 						</div>
 						<div class="flex flex-wrap gap-2 justify-end">
 							<button class="btn btn-ghost btn-xs" on:click={() => openModal(device, 'rename')}>{$t('devices.action.rename')}</button>
-							<button class="btn btn-ghost btn-xs" on:click={() => openModal(device, 'move')}>{$t('devices.action.move')}</button>
 							<button class="btn btn-ghost btn-xs" on:click={() => openModal(device, 'tags')}>{$t('devices.action.tags')}</button>
 							<button class="btn btn-ghost btn-xs" on:click={() => openModal(device, 'routes')}>{$t('devices.action.routes')}</button>
 							<button class="btn btn-ghost btn-xs text-warning" on:click={() => openModal(device, 'expire')}>{$t('devices.action.expire')}</button>
@@ -407,13 +391,6 @@
 					placeholder={$t('devices.modal.renamePlaceholder')}
 					bind:value={modalValue}
 				/>
-			{:else if modalAction === 'move'}
-				<h3 class="font-bold text-lg mb-4">{$t('devices.modal.moveTitle')}</h3>
-				<select class="select select-bordered w-full" bind:value={modalValue}>
-					{#each users as u}
-						<option value={u.id}>{u.name}</option>
-					{/each}
-				</select>
 			{:else if modalAction === 'delete'}
 				<h3 class="font-bold text-lg mb-2">{$t('devices.modal.deleteTitle')}</h3>
 				<p class="text-base-content/60 text-sm mb-4">
@@ -463,23 +440,24 @@
 			{:else if modalAction === 'routes'}
 				<h3 class="font-bold text-lg mb-2">{$t('devices.modal.routesTitle')}</h3>
 				<p class="text-xs text-base-content/50 mb-3">{$t('devices.modal.routesHint')}</p>
-				{#if modalRoutes.length === 0}
+				{#if !modalDevice.availableRoutes?.length}
 					<p class="text-sm text-base-content/40 py-4 text-center">{$t('devices.modal.routesEmpty')}</p>
 				{:else}
 					<div class="space-y-2">
-						{#each modalRoutes as route}
+						{#each modalDevice.availableRoutes as prefix}
 							<div class="flex items-center justify-between p-2 bg-base-200 rounded">
 								<div>
-									<code class="text-xs">{route.prefix}</code>
-									{#if route.isPrimary}
+									<code class="text-xs">{prefix}</code>
+									{#if modalDevice.subnetRoutes?.includes(prefix)}
 										<span class="badge badge-xs badge-info ml-2">primary</span>
 									{/if}
 								</div>
 								<input
 									type="checkbox"
 									class="toggle toggle-sm toggle-success"
-									checked={route.enabled}
-									on:change={() => toggleRoute(route)}
+									checked={modalDevice.approvedRoutes?.includes(prefix)}
+									disabled={modalRoutesBusy}
+									on:change={() => toggleRoute(prefix)}
 								/>
 							</div>
 						{/each}

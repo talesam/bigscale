@@ -11,8 +11,12 @@ export interface Device {
 	givenName: string;
 	lastSeen: string;
 	ipAddresses: string[];
-	forcedTags?: string[];
-	validTags?: string[];
+	tags?: string[];
+	/** Subnets the device announces; the approved ones carry traffic. */
+	availableRoutes?: string[];
+	approvedRoutes?: string[];
+	/** Approved routes this device is the active router for. */
+	subnetRoutes?: string[];
 	user: User;
 	online?: boolean;
 	expiry?: string;
@@ -38,18 +42,6 @@ export interface ApiKey {
 	expiration: string;
 	createdAt: string;
 	lastSeen: string;
-}
-
-export interface Route {
-	id: string;
-	node: Device;
-	prefix: string;
-	advertised: boolean;
-	enabled: boolean;
-	isPrimary: boolean;
-	createdAt?: string;
-	updatedAt?: string;
-	deletedAt?: string;
 }
 
 export interface Policy {

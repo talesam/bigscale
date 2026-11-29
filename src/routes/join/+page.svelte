@@ -16,6 +16,7 @@
 	let group: string | null = null;
 	let expiresAt = '';
 	let invitedBy = '';
+	let supportHours: number | null = null;
 	let copied = false;
 
 	$: appLink = token ? inviteAppLink(token) : '';
@@ -34,6 +35,7 @@
 		group = null;
 		expiresAt = '';
 		invitedBy = '';
+		supportHours = null;
 		try {
 			token = decodeURIComponent(location.hash.replace(/^#/, '')).trim();
 		} catch {
@@ -55,11 +57,13 @@
 				group?: string | null;
 				expiresAt?: string | null;
 				invitedBy?: string | null;
+				supportHours?: number | null;
 			};
 			if (res.ok) {
 				group = d.group ?? null;
 				expiresAt = d.expiresAt ?? '';
 				invitedBy = d.invitedBy ?? '';
+				supportHours = d.supportHours ?? null;
 				state = 'valid';
 			} else {
 				reason = d.error ?? 'unknown';
@@ -99,7 +103,9 @@
 				<p class="text-sm text-base-content/60 text-center">{$t('join.askAgain')}</p>
 			{:else}
 				<p class="text-center text-base-content/70">
-					{#if invitedBy}
+					{#if invitedBy && supportHours}
+						{$t(`join.supportBy.${supportHours}`, { user: invitedBy })}
+					{:else if invitedBy}
 						{$t('join.invitedBy', { user: invitedBy })}
 					{:else}
 						{group ? $t('join.invitedToGroup', { group }) : $t('join.invited')}

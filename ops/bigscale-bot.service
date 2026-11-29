@@ -1,0 +1,20 @@
+# Answers the owner's chat right away (commands, plain questions, buttons) from
+# the state bigscale-watch.service keeps. Installed and enabled beside it:
+# `systemctl --user enable --now bigscale-bot.service`.
+[Unit]
+Description=BigScale Telegram bot: answers the owner's chat
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I %h/bigscale-bot/bigscale-watch.py chat
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=default.target

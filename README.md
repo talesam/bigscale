@@ -40,6 +40,24 @@ People join with the desktop app **[BigLace](https://github.com/big-comm/biglace
 - **Remote desktop** — see and control another computer of the network (X11 and Wayland, hardware-accelerated), always with the owner's permission.
 - **Device keys** — every BigLace install signs its requests with its own key, so nobody can act on behalf of another device, even from inside the network.
 
+## Your own server in one step
+
+On a fresh Ubuntu 22.04+ or Debian 12+ server with a public IPv4 address, BigLace's
+**Create my network** does everything over SSH: Docker, the firewall (ufw), BigScale with
+automatic HTTPS at `<ip-with-dashes>.sslip.io` (no domain needed), weekly updates within the
+release series, daily backups, and this computer joined as the administrator. The same
+installer runs from a terminal; open TCP 80 and 443 and UDP 3478 in the provider's firewall
+first:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/talesam/bigscale/master/scripts/install.sh
+sudo bash install.sh --ip 203.0.113.5     # ← the server's public IP
+```
+
+It ends with a line carrying the panel address and the first admin password. The network
+starts closed: everyone reaches their own devices, invites add the rest, and `--admin ACCOUNT`
+(the account a device will join as) makes that account an administrator.
+
 ## Quick start (5 minutes)
 
 You need: a Linux server with Docker, a domain name pointing to it (e.g. `vpn.example.com`), and these ports open — **TCP 80 and 443**, **UDP 3478**.
@@ -307,7 +325,7 @@ The engine API key **never** reaches the browser. All panel calls go through the
 
 The `Dockerfile` is a three-stage build:
 
-1. **`server-bin`** — `golang:1.25-alpine` clones the upstream Headscale repo at the pinned tag (`HEADSCALE_VERSION`, default `v0.28.0`) and compiles it from source into `/bigscale`. Reproducible build, no upstream image dependency.
+1. **`server-bin`** — `golang:1.27-alpine` clones the upstream Headscale repo at the pinned tag (`HEADSCALE_VERSION`, default `v0.29.8`) and compiles it from source into `/bigscale`. Reproducible build, no upstream image dependency.
 2. **`panel-build`** — `node:20-alpine` builds the SvelteKit admin panel.
 3. **final** — `node:20-alpine` with the compiled engine, the panel, and the entrypoint that orchestrates both processes.
 
@@ -362,6 +380,19 @@ export BIGSCALE_SERVER_URL=http://localhost:18080
 docker exec bigscale cat /data/api-key
 export BIGSCALE_API_KEY=<copied-key>
 ```
+
+## Monitoring
+
+`ops/bigscale-watch.py` watches a deployment from a separate server and talks about it on
+Telegram, in Portuguese. Every minute (`bigscale-watch.service`) it checks the public
+addresses itself and reads each watched server's state over SSH, with a key that runs only
+`bigscale-watch.py snapshot`; it reports an address, server or container that goes down or
+comes back, signs of abuse (repeated failed panel sign-ins, relay connections refused to
+devices outside the network, invites near the daily cap) and a summary every morning.
+`bigscale-bot.service` answers the owner's chat right away: commands, buttons and plain
+questions, from the state the watcher keeps. Messages use Bot API rich messages. Install
+steps are in both unit files, settings in `ops/env.example`. Each unit's systemd exposure
+score may not rise above the ceiling pinned in `systemd-exposure.json`.
 
 ## Tech stack
 

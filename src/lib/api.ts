@@ -1,4 +1,4 @@
-import type { ApiKey, Device, Invite, Policy, PreAuthKey, Route, User } from './types';
+import type { ApiKey, Device, Invite, Policy, PreAuthKey, User } from './types';
 
 // All calls go through our backend proxy — API key never leaves the server
 const BASE = '/api/bs/v1';
@@ -90,11 +90,6 @@ export async function deleteDevice(id: string): Promise<void> {
 	await req('DELETE', `node/${id}`);
 }
 
-export async function moveDevice(id: string, userId: string): Promise<Device> {
-	const d = await req<{ node: Device }>('POST', `node/${id}/user`, { user: Number.parseInt(userId, 10) });
-	return d.node;
-}
-
 export async function expireDevice(id: string): Promise<Device> {
 	const d = await req<{ node: Device }>('POST', `node/${id}/expire`);
 	return d.node;
@@ -107,26 +102,10 @@ export async function setDeviceTags(id: string, tags: string[]): Promise<Device>
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 
-export async function getRoutes(): Promise<Route[]> {
-	const d = await req<{ routes: Route[] }>('GET', 'routes');
-	return d.routes ?? [];
-}
-
-export async function getNodeRoutes(nodeId: string): Promise<Route[]> {
-	const d = await req<{ routes: Route[] }>('GET', `node/${nodeId}/routes`);
-	return d.routes ?? [];
-}
-
-export async function enableRoute(routeId: string): Promise<void> {
-	await req('POST', `routes/${routeId}/enable`);
-}
-
-export async function disableRoute(routeId: string): Promise<void> {
-	await req('POST', `routes/${routeId}/disable`);
-}
-
-export async function deleteRoute(routeId: string): Promise<void> {
-	await req('DELETE', `routes/${routeId}`);
+/** Replaces the device's approved routes; the rest stay announced but unused. */
+export async function approveRoutes(id: string, routes: string[]): Promise<Device> {
+	const d = await req<{ node: Device }>('POST', `node/${id}/approve_routes`, { routes });
+	return d.node;
 }
 
 // ─── PreAuth Keys ─────────────────────────────────────────────────────────────

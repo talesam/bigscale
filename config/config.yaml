@@ -8,6 +8,10 @@
 server_url: https://vpn.example.com
 
 listen_addr: 0.0.0.0:8080
+
+# BigScale pins the engine version it builds; upstream's release check would
+# only log notices about versions this image does not run.
+disable_check_updates: true
 grpc_listen_addr: 0.0.0.0:50443
 
 # Unix socket — used by the CLI (`bigscale apikeys`, etc.) and the entrypoint
