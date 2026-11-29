@@ -54,7 +54,9 @@ curl -fsSLO https://raw.githubusercontent.com/talesam/bigscale/master/scripts/in
 sudo bash install.sh --ip 203.0.113.5     # ← the server's public IP
 ```
 
-It ends with a line carrying the panel address and the first admin password.
+It ends with a line carrying the panel address and the first admin password. The network
+starts closed: everyone reaches their own devices, invites add the rest, and `--admin ACCOUNT`
+(the account a device will join as) makes that account an administrator.
 
 ## Quick start (5 minutes)
 
