@@ -27,6 +27,22 @@ shutdown() {
 }
 trap shutdown TERM INT
 
+# The panel's timers keep Node alive after SIGTERM: whatever is still running
+# after 10 s is killed, so the container exits and Docker starts it again.
+stop_all() {
+  local pid
+  kill -TERM "$@" 2>/dev/null || true
+  for _ in {1..10}; do
+    for pid in "$@"; do
+      kill -0 "$pid" 2>/dev/null && break
+      pid=""
+    done
+    [[ -z $pid ]] && return
+    sleep 1
+  done
+  kill -KILL "$@" 2>/dev/null || true
+}
+
 restart_server() {
   echo "[bigscale] restarting the VPN coordinator..."
   kill -TERM "$SERVER_PID" 2>/dev/null || true
@@ -243,14 +259,12 @@ PANEL_PID=$!
 while true; do
   if ! kill -0 "$SERVER_PID" 2>/dev/null; then
     echo "[bigscale] server (PID $SERVER_PID) exited — stopping panel."
-    kill -TERM "$PANEL_PID" "$TS_PID" 2>/dev/null || true
-    wait "$PANEL_PID" 2>/dev/null || true
+    stop_all "$PANEL_PID" ${TS_PID:+"$TS_PID"}
     exit 1
   fi
   if ! kill -0 "$PANEL_PID" 2>/dev/null; then
     echo "[bigscale] panel (PID $PANEL_PID) exited — stopping server."
-    kill -TERM "$SERVER_PID" "$TS_PID" 2>/dev/null || true
-    wait "$SERVER_PID" 2>/dev/null || true
+    stop_all "$SERVER_PID" ${TS_PID:+"$TS_PID"}
     exit 1
   fi
   sleep 2
